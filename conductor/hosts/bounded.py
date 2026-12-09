@@ -153,6 +153,9 @@ def run_bounded(
     except BaseException:
         _stop(child, pgid, grace)
         raise
+    # The leader is reaped, but a member that closed its pipes may still run: the group must
+    # not outlive this call on success either.
+    _signal_group(pgid, signal.SIGKILL)
     return Bounded(
         returncode=None if timed_out else child.returncode,
         stdout=out or "",

@@ -111,6 +111,34 @@ def test_run_bounded_ignores_a_group_that_is_already_gone(tmp_path, monkeypatch)
     assert calls[0] == signal.SIGTERM and signal.SIGKILL in calls
 
 
+def test_run_bounded_kills_a_member_left_behind_by_a_leader_that_succeeded(tmp_path):
+    # The member closes its inherited pipes, so `communicate` returns as soon as the leader
+    # exits 0; the group must still not outlive the call.
+    pidfile = tmp_path / "member.pid"
+    member = "import time;time.sleep(600)"
+    leader = (
+        "import subprocess,sys;"
+        f"p=subprocess.Popen([sys.executable,'-c',{member!r}],"
+        "stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL);"
+        f"open({str(pidfile)!r},'w').write(str(p.pid));print('done')"
+    )
+    r = bounded.run_bounded(
+        [sys.executable, "-c", leader], cwd=str(tmp_path), timeout=30, grace=1
+    )
+    member_pid = int(pidfile.read_text())
+    try:
+        assert r.returncode == 0 and not r.timed_out and r.stdout.strip() == "done"
+        deadline = time.monotonic() + 5
+        while not _gone_or_zombie(member_pid) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert _gone_or_zombie(member_pid)
+    finally:
+        try:
+            os.kill(member_pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+
 def test_run_bounded_sends_kill_even_when_the_leader_exits_on_term(tmp_path):
     pidfile = tmp_path / "member.pid"
     member = "import signal,time;signal.signal(signal.SIGTERM, signal.SIG_IGN);time.sleep(600)"
