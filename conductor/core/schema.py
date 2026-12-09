@@ -350,8 +350,8 @@ def validate_run(doc: dict) -> dict:
             raise SchemaError(
                 f"{field} must be a list, got {type(doc[field]).__name__}"
             )
-    for entry in doc["dispatches"]:
-        validate_dispatch(entry)
+    # Dispatch entries are derived data: each is validated when it is appended, never here, so
+    # an entry this version cannot read never blocks a run update or a lifecycle transition.
     for field in ("github", "heartbeat", "lease"):
         if not isinstance(doc[field], dict):
             raise SchemaError(

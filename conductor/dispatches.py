@@ -10,6 +10,8 @@ from conductor.core import runstate, schema
 from conductor.hosts import base
 
 UNATTRIBUTED = "unattributed"
+# Phase and role key for entries this version cannot read; they count, never as zero usage.
+UNREADABLE = "unreadable"
 
 
 def make(
@@ -54,12 +56,14 @@ def append(state_root: str, run_key: str, entry: dict) -> dict:
 
 def phase_totals(dispatches: list[dict]) -> dict[str, dict[str, dict]]:
     """Sum dispatches per phase and role. ``None`` token values are skipped in the sums and flip
-    ``complete`` to False, so unknown usage is never silently counted as zero."""
+    ``complete`` to False, so unknown usage is never silently counted as zero. An entry that
+    fails ``schema.validate_dispatch`` is counted under ``UNREADABLE`` (phase and role), with no
+    tokens and ``complete`` False."""
     out: dict[str, dict[str, dict]] = {}
-    for d in dispatches:
-        key = d.get("phase_id") or UNATTRIBUTED
-        row = out.setdefault(key, {}).setdefault(
-            d["role"],
+
+    def row_for(phase: str, role: str) -> dict:
+        return out.setdefault(phase, {}).setdefault(
+            role,
             {
                 "dispatches": 0,
                 **dict.fromkeys(schema.DISPATCH_TOKEN_FIELDS, 0),
@@ -67,6 +71,16 @@ def phase_totals(dispatches: list[dict]) -> dict[str, dict[str, dict]]:
                 "complete": True,
             },
         )
+
+    for d in dispatches:
+        try:
+            schema.validate_dispatch(d)
+        except schema.SchemaError:
+            row = row_for(UNREADABLE, UNREADABLE)
+            row["dispatches"] += 1
+            row["complete"] = False
+            continue
+        row = row_for(d.get("phase_id") or UNATTRIBUTED, d["role"])
         row["dispatches"] += 1
         row["wall_s"] = round(row["wall_s"] + float(d["wall_s"]), 3)
         for f in schema.DISPATCH_TOKEN_FIELDS:

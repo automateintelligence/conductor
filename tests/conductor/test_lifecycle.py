@@ -437,6 +437,38 @@ def test_status_text_orders_unattributed_last_and_says_none_when_empty(
     assert "phase unattributed" not in out
 
 
+def test_status_counts_an_unreadable_dispatch_entry_last_and_incomplete(
+    project, capsys
+) -> None:
+    def add(doc):
+        doc["dispatches"] = [{"host": "claude", "written_by": "a newer conductor"}]
+        return doc
+
+    runstate.update(project.state_root, project.run_key, add)
+    dispatches.append(
+        project.state_root,
+        project.run_key,
+        dispatches.make(
+            host="claude",
+            role="worker",
+            phase_id="3",
+            head_sha=None,
+            usage=base.Usage(1, 0, 0, 1, "s", "r", False),
+            wall_s=1.0,
+            outcome="ok",
+        ),
+    )
+    assert project.verb("status", "--run", project.run_key) == 0
+    out = capsys.readouterr().out
+    line = next(ln for ln in out.splitlines() if ln.strip().startswith("unreadable"))
+    assert "INCOMPLETE" in line
+    assert out.index("phase 3") < out.index("unreadable")
+    assert project.verb("status", "--run", project.run_key, "--json") == 0
+    usage = json.loads(capsys.readouterr().out)["usage"]
+    assert usage["unreadable"]["unreadable"]["dispatches"] == 1
+    assert usage["3"]["worker"]["input_tokens"] == 1
+
+
 def test_status_reports_a_pending_transaction_without_recovering_it(
     project, capsys
 ) -> None:

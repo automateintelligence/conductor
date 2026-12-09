@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from conductor import dispatches
-from conductor.core import runkey, runstate, schema
+from conductor.core import atomic, runkey, runstate, schema
 from conductor.hosts import base
 
 WORKSTATION = "0123456789abcdef0123456789abcdef"
@@ -13,6 +15,19 @@ NOW = "2026-09-30T00:00:00+00:00"
 
 def _u(i=100, c=60, w=10, o=5):
     return base.Usage(i, c, w, o, "s", "text", False)
+
+
+def _entry(phase_id=None):
+    return dispatches.make(
+        host="claude",
+        role="worker",
+        phase_id=phase_id,
+        head_sha=None,
+        usage=_u(),
+        wall_s=1,
+        outcome="ok",
+        now="t",
+    )
 
 
 def _doc(key):
@@ -128,10 +143,48 @@ def test_validate_dispatch_rejects_non_mapping_missing_and_extra_fields():
         schema.validate_dispatch({**e, "input_tokens": True})
 
 
-def test_validate_run_rejects_a_bad_dispatch_entry(run_doc):
-    run_doc["dispatches"] = [{"host": "claude"}]
+def test_validate_run_accepts_a_dispatch_entry_it_cannot_read(run_doc):
+    # Dispatches are derived data: an entry this version cannot read (written by a newer
+    # Conductor, or edited by hand) must not make the run itself invalid.
+    run_doc["dispatches"] = [{"host": "claude"}, {**_entry(), "future_field": 1}]
+    assert schema.validate_run(run_doc) is run_doc
+
+
+def test_validate_run_still_rejects_dispatches_that_are_not_a_list(run_doc):
+    run_doc["dispatches"] = {"host": "claude"}
     with pytest.raises(schema.SchemaError):
         schema.validate_run(run_doc)
+
+
+def test_an_unreadable_dispatch_entry_does_not_block_run_updates(
+    state_root, run_key_value
+):
+    path = runstate.run_path(state_root, run_key_value)
+    doc = json.loads(open(path, encoding="utf-8").read())
+    doc["dispatches"] = [{"host": "claude", "future_field": 1}]
+    atomic.write_json_atomic(path, doc)
+
+    def touch(d):
+        d["last_reconciled_at"] = "2026-12-09T00:00:00+00:00"
+        return d
+
+    after = runstate.update(state_root, run_key_value, touch)
+    assert after["last_reconciled_at"] == "2026-12-09T00:00:00+00:00"
+    after = dispatches.append(state_root, run_key_value, _entry())
+    assert after["dispatches"][-1] == _entry()
+    assert after["dispatches"][0] == {"host": "claude", "future_field": 1}
+
+
+def test_phase_totals_count_unreadable_entries_apart_and_incomplete():
+    good = _entry(phase_id="3")
+    t = dispatches.phase_totals([good, {"host": "claude"}, "garbage"])
+    assert t["3"]["worker"]["dispatches"] == 1
+    assert t["3"]["worker"]["input_tokens"] == 100
+    assert t["3"]["worker"]["complete"] is True
+    bad = t[dispatches.UNREADABLE][dispatches.UNREADABLE]
+    assert bad["dispatches"] == 2
+    assert bad["complete"] is False
+    assert bad["input_tokens"] == 0
 
 
 def test_validate_run_accepts_a_good_dispatch_entry(run_doc):

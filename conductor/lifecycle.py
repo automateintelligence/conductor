@@ -393,11 +393,10 @@ def _print_usage(usage: dict[str, dict[str, dict]]) -> None:
         print("usage: none recorded")
         return
     print("usage (tokens: input / cached / cache-write / output; wall s):")
-    phases = [k for k in usage if k != dispatches.UNATTRIBUTED]
-    if dispatches.UNATTRIBUTED in usage:
-        phases.append(dispatches.UNATTRIBUTED)
+    last = (dispatches.UNATTRIBUTED, dispatches.UNREADABLE)
+    phases = [k for k in usage if k not in last] + [k for k in last if k in usage]
     for phase in phases:
-        label = "unattributed" if phase == dispatches.UNATTRIBUTED else f"phase {phase}"
+        label = phase if phase in last else f"phase {phase}"
         roles = [r for r in _USAGE_ROLES if r in usage[phase]]
         roles += [r for r in usage[phase] if r not in _USAGE_ROLES]
         for role in roles:
@@ -409,6 +408,8 @@ def _print_usage(usage: dict[str, dict[str, dict]]) -> None:
             flag = (
                 ""
                 if row["complete"]
+                else "   INCOMPLETE (this version cannot read these entries)"
+                if phase == dispatches.UNREADABLE
                 else "   INCOMPLETE (a dispatch reported no usage)"
             )
             print(
