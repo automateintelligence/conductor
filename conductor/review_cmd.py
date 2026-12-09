@@ -295,6 +295,20 @@ def _review(args: argparse.Namespace) -> int:
             f"checkout-stale: HEAD {local_head} is not PR #{pr.get('number')} head "
             f"{head_sha}; push or check out the PR head first"
         )
+    # The reviewer may read files in this checkout, so it must hold exactly the PR head: no
+    # tracked edits and no untracked files. Git-ignored files (run state is excluded by
+    # `hygiene.ensure_local_exclude`) are not PR content and do not count.
+    dirty = _tool(
+        ["git", "status", "--porcelain", "--untracked-files=all"],
+        cwd=root,
+        what="git status",
+        budget=budget,
+    ).splitlines()
+    if dirty:
+        raise Refused(
+            f"checkout-dirty: {len(dirty)} path(s) differ from PR #{pr.get('number')} head "
+            f"(first: {dirty[0].strip()}); commit and push, or review from a clean checkout"
+        )
 
     base_ref = str(pr.get("baseRefName") or "")
     try:

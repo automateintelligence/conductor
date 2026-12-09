@@ -255,6 +255,32 @@ def test_review_refuses_a_checkout_that_is_not_the_pr_head(proj, capsys):
     assert proj.dispatches == []
 
 
+@pytest.mark.parametrize("dirt", ["tracked", "untracked"])
+def test_review_refuses_a_checkout_with_changes_not_in_the_pr_head(proj, capsys, dirt):
+    # The reviewer may read files in the checkout, so it must see exactly the PR head.
+    if dirt == "tracked":
+        (proj.root / "docs" / "alpha.md").write_text("# alpha\nnever pushed\n")
+    else:
+        (proj.root / "docs" / "beta.md").write_text("# beta\nnever pushed\n")
+    assert proj.review() == 2
+    err = capsys.readouterr().err
+    assert "checkout-dirty" in err
+    assert proj.exec_calls == []
+    assert proj.dispatches == []
+
+
+def test_review_ignores_git_ignored_files_in_the_checkout(proj, git, capsys):
+    (proj.root / ".gitignore").write_text("scratch/\n")
+    git(proj.root, "add", ".gitignore")
+    git(proj.root, "commit", "-qm", "ignore scratch")
+    proj.head = git(proj.root, "rev-parse", "HEAD").stdout.strip()
+    proj.set_pr()
+    (proj.root / "scratch").mkdir()
+    (proj.root / "scratch" / "notes.md").write_text("local only\n")
+    assert proj.review() == 0
+    assert len(proj.exec_calls) == 1
+
+
 def test_review_times_out_and_records_it(proj, capsys, monkeypatch):
     monkeypatch.setattr(
         review_cmd, "_RESERVE_S", 0.0
