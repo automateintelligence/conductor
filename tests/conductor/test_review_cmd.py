@@ -703,6 +703,56 @@ def test_a_signal_during_the_review_kills_the_reviewer_and_records_it(
     assert signal.getsignal(sig) == previous  # handlers restored
 
 
+@pytest.mark.parametrize("signame", ["SIGTERM", "SIGINT"])
+def test_a_signal_during_preflight_kills_the_helper_and_launches_no_host(
+    proj, capsys, signame
+):
+    """A watchdog may kill `conductor review` while a preflight helper (here `gh pr view`)
+    runs; the helper must die with it, and no reviewer may start."""
+    pidfile = proj.tmp / "helper.pid"
+    (proj.bindir / "gh").write_text(
+        f"#!{shutil.which('python3')}\n"
+        "import os, time\n"
+        f"open({str(pidfile)!r}, 'w').write(str(os.getpid()))\n"
+        "time.sleep(60)\n",
+        encoding="utf-8",
+    )
+    sig = getattr(signal, signame)
+    previous = signal.getsignal(sig)
+
+    def deliver():
+        deadline = time.monotonic() + 20
+        while not pidfile.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        if pidfile.exists():  # never signal the suite itself when no helper started
+            time.sleep(0.2)
+            os.kill(os.getpid(), sig)
+
+    sender = threading.Thread(target=deliver, daemon=True)
+    sender.start()
+    started = time.monotonic()
+    try:
+        rc = proj.review("--timeout", "60")
+    finally:
+        sender.join(timeout=5)
+        helper = int(pidfile.read_text()) if pidfile.exists() else None
+    try:
+        assert rc == 4
+        assert time.monotonic() - started < 30
+        assert f"review-interrupted ({signame})" in capsys.readouterr().err
+        assert helper is not None
+        deadline = time.monotonic() + 5
+        while _alive(helper) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert not _alive(helper)
+        assert proj.exec_calls == []
+        assert proj.dispatches == []
+        assert signal.getsignal(sig) == previous  # handlers restored
+    finally:
+        if helper is not None and _alive(helper):
+            os.kill(helper, signal.SIGKILL)
+
+
 def test_an_oserror_after_the_host_started_is_a_host_failure_not_a_refusal(
     proj, capsys, monkeypatch
 ):

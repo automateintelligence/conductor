@@ -482,16 +482,24 @@ def main(argv: list[str] | None = None) -> int:
         args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     except SystemExit as exc:
         return EXIT_USAGE if exc.code else EXIT_OK
+    # Trapped for the whole command, not only the host launch: a signal during a preflight
+    # helper must reach run_bounded's cleanup too, or the helper's own group outlives us.
+    previous = _trap_signals()
     try:
         if args.timeout is None:
             args.timeout = _default_timeout()
         return _review(args)
+    except Interrupted as stop:  # before the host started: nothing ran, nothing is recorded
+        print(f"review-interrupted ({stop.signame})", file=sys.stderr)
+        return EXIT_TIMEOUT
     except Refused as exc:
         print(str(exc), file=sys.stderr)
         return EXIT_REFUSED
     except BudgetSpent as exc:
         print(str(exc), file=sys.stderr)
         return EXIT_TIMEOUT
+    finally:
+        _restore_signals(previous)
 
 
 if __name__ == "__main__":
