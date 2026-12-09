@@ -5,6 +5,7 @@ Derived data for the owner's go/no-go on §4/§5. No gate path reads it."""
 from __future__ import annotations
 
 import datetime
+from collections.abc import Sequence
 
 from conductor.core import runstate, schema
 from conductor.hosts import base
@@ -54,7 +55,7 @@ def append(state_root: str, run_key: str, entry: dict) -> dict:
     return runstate.update(state_root, run_key, mutate)
 
 
-def phase_totals(dispatches: list[dict]) -> dict[str, dict[str, dict]]:
+def phase_totals(dispatches: Sequence[object]) -> dict[str, dict[str, dict]]:
     """Sum dispatches per phase and role. ``None`` token values are skipped in the sums and flip
     ``complete`` to False, so unknown usage is never silently counted as zero. An entry that
     fails ``schema.validate_dispatch`` is counted under ``UNREADABLE`` (phase and role), with no
@@ -72,9 +73,9 @@ def phase_totals(dispatches: list[dict]) -> dict[str, dict[str, dict]]:
             },
         )
 
-    for d in dispatches:
+    for raw in dispatches:
         try:
-            schema.validate_dispatch(d)
+            d = schema.validate_dispatch(raw)
         except schema.SchemaError:
             row = row_for(UNREADABLE, UNREADABLE)
             row["dispatches"] += 1

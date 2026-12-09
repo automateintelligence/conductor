@@ -160,7 +160,8 @@ def test_an_unreadable_dispatch_entry_does_not_block_run_updates(
     state_root, run_key_value
 ):
     path = runstate.run_path(state_root, run_key_value)
-    doc = json.loads(open(path, encoding="utf-8").read())
+    with open(path, encoding="utf-8") as fh:
+        doc = json.load(fh)
     doc["dispatches"] = [{"host": "claude", "future_field": 1}]
     atomic.write_json_atomic(path, doc)
 
