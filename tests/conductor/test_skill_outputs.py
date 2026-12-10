@@ -740,6 +740,18 @@ def test_autodev_hands_the_coding_rules_to_the_implementer_in_its_dispatch_promp
     assert block in step1
 
 
+def test_autodev_review_fixes_follow_the_coding_rules():
+    with open(os.path.join(ROOT, "skills/autodev/SKILL.md"), encoding="utf-8") as fh:
+        raw = fh.read()
+    step6 = _recipe_step(
+        raw, "6. `receiving-code-review`", "7. **merge INTO THE RUN BRANCH"
+    )
+    # Fixes the worker makes itself, and fixes it hands to a subagent, both carry the rules.
+    assert "Review fixes follow the six CODING RULES from item 1" in step6
+    assert "whether you make them yourself or dispatch them" in step6
+    assert "word for word" in step6
+
+
 def test_autodev_final_state_re_review_reruns_conductor_review():
     raw = open(os.path.join(ROOT, "skills/autodev/SKILL.md"), encoding="utf-8").read()
     step6 = _recipe_step(

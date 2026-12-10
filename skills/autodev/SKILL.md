@@ -269,6 +269,8 @@ step 3b's terminal crontab removal.
       merge-gate enforces both: `CONDUCTOR_MIN_REVIEWS` marker comments and review-of-final-state —
       the fallback satisfies them by running the SAME independent review rounds on the final diff,
       on your own host's `code-review` instead of the opposite host's.
+      Review fixes follow the six CODING RULES from item 1, whether you make them yourself or
+      dispatch them (a fix subagent gets the six lines in its prompt, word for word).
    7. **merge INTO THE RUN BRANCH with `conductor merge <pr>`** (§6.2) — the ONE merge command:
       it runs `merge-gate` and performs `gh pr merge --merge` (no squash) only if the gate is ok,
       and refuses `base=default` so the final owner PR can never be auto-merged. **Never run raw
