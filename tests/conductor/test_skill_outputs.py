@@ -731,12 +731,13 @@ _CODING_RULES = (
 def test_autodev_hands_the_coding_rules_to_the_implementer_in_its_dispatch_prompt():
     with open(os.path.join(ROOT, "skills/autodev/SKILL.md"), encoding="utf-8") as fh:
         raw = fh.read()
-    step1 = _recipe_step(
-        raw, "1. `/superpowers:subagent-driven-development`", "2. `/code-review`"
-    )
+    start = raw.index("1. `/superpowers:subagent-driven-development`")
+    step1 = raw[start : raw.index("2. `/code-review`", start)]
     assert "CODING RULES" in step1 and "in the dispatch prompt" in step1
-    for rule in _CODING_RULES:
-        assert f"- {rule}" in step1, rule
+    # The six together, in order, each a whole line nested as a bullet of item 1: a rule that
+    # is reworded, extended, reordered, split off or un-nested fails.
+    block = "".join(f"\n      - {rule}" for rule in _CODING_RULES) + "\n"
+    assert block in step1
 
 
 def test_autodev_final_state_re_review_reruns_conductor_review():
