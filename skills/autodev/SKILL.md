@@ -184,6 +184,14 @@ step 3b's terminal crontab removal.
       phase. A reviewer never re-runs tests the implementer already ran on identical code; the
       implementer's report IS the test evidence. The full suite runs exactly once per phase,
       mechanically, inside `conductor merge`'s gate (step 7) — never in a worker turn.
+      **CODING RULES: put these six lines in the dispatch prompt, word for word** (adapted from
+      the Ponytail plugin, MIT licence):
+      - Before writing, list every place the change must reach: callers, tests, fixtures, config. Do all of it that is in the task's scope. If the correct change needs more than that, report it and stop.
+      - Choose in this order: does it need to exist; reuse what the repo already has; the standard library; an installed dependency; one clear line; only then the least new code. At that last step, a well-known library that already does the job beats writing your own; check the repo's dependency file before adding one. The order never trims tests, validation, error handling or anything the task asked for.
+      - No options, settings or layers "for later". Keep the repo's existing structure and conventions unless the spec, the plan or a review finding calls for a change.
+      - A bug fix checks every caller of the code it touches and fixes the cause once, where the cause lives. A cause in shared code is fixed there, not with a guard in each caller.
+      - Code that is moved or merged keeps its validation and error handling.
+      - A known shortcut gets a code comment stating its limit and when to upgrade.
    2. `/code-review` (self-review) per task — review against the phase's Spec sections and ADRs,
       not just the diff. 3. **commit after every task.**
    3b. **Do NOT run the project test suite here.** You have just finished the phase and the
