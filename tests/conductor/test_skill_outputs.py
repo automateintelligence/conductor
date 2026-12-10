@@ -700,6 +700,58 @@ def test_autodev_runs_conductor_review_in_the_foreground_under_a_long_enough_bou
     assert "review-interrupted" in _exit_clause(step5, 4)
 
 
+# The owner's coding rules for build agents, word for word as Marshal's worker rules carry them
+# (adapted from the Ponytail plugin, MIT licence).
+_CODING_RULES = (
+    (
+        "Before writing, list every place the change must reach: callers, tests, fixtures, config. "
+        "Do all of it that is in the task's scope. If the correct change needs more than that, "
+        "report it and stop."
+    ),
+    (
+        "Choose in this order: does it need to exist; reuse what the repo already has; the standard "
+        "library; an installed dependency; one clear line; only then the least new code. At that "
+        "last step, a well-known library that already does the job beats writing your own; check "
+        "the repo's dependency file before adding one. The order never trims tests, validation, "
+        "error handling or anything the task asked for."
+    ),
+    (
+        'No options, settings or layers "for later". Keep the repo\'s existing structure and '
+        "conventions unless the spec, the plan or a review finding calls for a change."
+    ),
+    (
+        "A bug fix checks every caller of the code it touches and fixes the cause once, where the "
+        "cause lives. A cause in shared code is fixed there, not with a guard in each caller."
+    ),
+    "Code that is moved or merged keeps its validation and error handling.",
+    "A known shortcut gets a code comment stating its limit and when to upgrade.",
+)
+
+
+def test_autodev_hands_the_coding_rules_to_the_implementer_in_its_dispatch_prompt():
+    with open(os.path.join(ROOT, "skills/autodev/SKILL.md"), encoding="utf-8") as fh:
+        raw = fh.read()
+    start = raw.index("1. `/superpowers:subagent-driven-development`")
+    step1 = raw[start : raw.index("2. `/code-review`", start)]
+    assert "CODING RULES" in step1 and "in the dispatch prompt" in step1
+    # The six together, in order, each a whole line nested as a bullet of item 1: a rule that
+    # is reworded, extended, reordered, split off or un-nested fails.
+    block = "".join(f"\n      - {rule}" for rule in _CODING_RULES) + "\n"
+    assert block in step1
+
+
+def test_autodev_review_fixes_follow_the_coding_rules():
+    with open(os.path.join(ROOT, "skills/autodev/SKILL.md"), encoding="utf-8") as fh:
+        raw = fh.read()
+    step6 = _recipe_step(
+        raw, "6. `receiving-code-review`", "7. **merge INTO THE RUN BRANCH"
+    )
+    # Fixes the worker makes itself, and fixes it hands to a subagent, both carry the rules.
+    assert "Review fixes follow the six CODING RULES from item 1" in step6
+    assert "whether you make them yourself or dispatch them" in step6
+    assert "word for word" in step6
+
+
 def test_autodev_final_state_re_review_reruns_conductor_review():
     raw = open(os.path.join(ROOT, "skills/autodev/SKILL.md"), encoding="utf-8").read()
     step6 = _recipe_step(
