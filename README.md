@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/brand/logo.svg" width="160" alt="conductor logo"></p>
+
 # conductor
 
 **Autonomous spec-completion loop.** State a goal, walk away, come
